@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini Jogo - Desvie!</title>
+  <style>
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#0b0b0b;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh}
+    .wrap{width:min(520px,94vw)}
+    .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .btn{background:#111;border:1px solid #333;color:#fff;border-radius:10px;padding:10px 12px;cursor:pointer}
+    canvas{width:100%;height:auto;border:1px solid #2a2a2a;border-radius:14px;background:#090909;touch-action:none}
+    .hint{opacity:.8;font-size:12px;margin-top:8px;line-height:1.3}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div><b>Pontos:</b> <span id="score">0</span></div>
+      <button class="btn" id="btn">Iniciar</button>
+    </div>
+
+    <canvas id="game" width="480" height="640"></canvas>
+    <div class="hint">
+      PC: setas ← → ou A/D. <br/>
+      Celular: arraste o dedo para mover. Desvie dos blocos!
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const scoreEl = document.getElementById("score");
+  const btn = document.getElementById("btn");
+
+  const W = canvas.width, H = canvas.height;
+
+  let running = false;
+  let score = 0;
+  let last = 0;
+
+  const player = { x: W/2, y: H-60, w: 60, h: 16, vx: 0, speed: 420 };
+  const blocks = [];
+  let spawnT = 0;
+
+  function reset() {
+    score = 0;
+    scoreEl.textContent = "0";
+    player.x = W/2;
+    player.vx = 0;
+    blocks.length = 0;
+    spawnT = 0;
+    last = performance.now();
+  }
+
+  function rand(a,b){ return Math.random()*(b-a)+a; }
+
+  function spawnBlock() {
+    const w = rand(40, 110);
+    const x = rand(10, W - w - 10);
+    const speed = rand(170, 330) + Math.min(score*2, 180);
+    blocks.push({ x, y: -30, w, h: 18, vy: speed });
+  }
+
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+
+  function hit(a, b){
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function draw() {
+    // fundo
+    ctx.clearRect(0,0,W,H);
+
+    // grid leve
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = "#fff";
+    for (let y=0; y<=H; y+=40){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+
+    // player
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(player.x - player.w/2, player.y - player.h/2, player.w, player.h);
+
+    // blocks
+    ctx.fillStyle = "#9aa0a6";
+    for (const b of blocks) ctx.fillRect(b.x, b.y, b.w, b.h);
+
+    // texto topo
+    ctx.fillStyle = "#fff";
+    ctx.globalAlpha = 0.85;
+    ctx.font = "14px Arial";
+    ctx.fillText("Desvie!", 12, 22);
+    ctx.globalAlpha = 1;
+
+    if (!running) {
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = "#fff";
+      ctx.font = "20px Arial";
+      ctx.textAlign = "center";
+      ctx.fillText("Clique em Iniciar", W/2, H/2 - 10);
+      ctx.font = "14px Arial";
+      ctx.fillText("ou aperte Enter", W/2, H/2 + 18);
+      ctx.textAlign = "left";
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function gameOver() {
+    running = false;
+    btn.textContent = "Reiniciar";
+    draw();
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = "#fff";
+    ctx.font = "24px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("Você perdeu!", W/2, H/2 - 30);
+    ctx.font = "16px Arial";
+    ctx.fillText("Pontuação: " + score, W/2, H/2);
+    ctx.font = "13px Arial";
+    ctx.fillText("Clique em Reiniciar", W/2, H/2 + 26);
+    ctx.textAlign = "left";
+    ctx.globalAlpha = 1;
+  }
+
+  function loop(t) {
+    const dt = Math.min(0.033, (t - last)/1000);
+    last = t;
+
+    if (running) {
+      // spawn
+      spawnT += dt;
+      const interval = Math.max(0.35, 0.9 - score*0.01);
+      if (spawnT >= interval) {
+        spawnT = 0;
+        spawnBlock();
+      }
+
+      // move player
+      player.x += player.vx * dt;
+      player.x = clamp(player.x, player.w/2 + 6, W - player.w/2 - 6);
+
+      // move blocks
+      for (const b of blocks) b.y += b.vy * dt;
+
+      // remove offscreen & score
+      for (let i=blocks.length-1; i>=0; i--) {
+        if (blocks[i].y > H + 40) {
+          blocks.splice(i,1);
+          score++;
+          scoreEl.textContent = score;
+        }
+      }
+
+      // collision
+      const pRect = { x: player.x - player.w/2, y: player.y - player.h/2, w: player.w, h: player.h };
+      for (const b of blocks) {
+        if (hit(pRect, b)) { gameOver(); break; }
+      }
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // controls: teclado
+  const keys = new Set();
+  function updateKeys() {
+    const left = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
+    const right = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
+    player.vx = (right - left) * player.speed; // true=1 false=0
+  }
+
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.key);
+    if (e.key === "Enter") start();
+    updateKeys();
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.key);
+    updateKeys();
+  });
+
+  // controls: toque/arrastar
+  let touching = false;
+  function pointerX(evt){
+    const r = canvas.getBoundingClientRect();
+    const x = (evt.clientX - r.left) * (W / r.width);
+    return x;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    touching = true;
+    canvas.setPointerCapture(e.pointerId);
+    player.x = pointerX(e);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!touching) return;
+    player.x = pointerX(e);
+  });
+
+  canvas.addEventListener("pointerup", () => touching = false);
+  canvas.addEventListener("pointercancel", () => touching = false);
+
+  function start() {
+    reset();
+    running = true;
+    btn.textContent = "Reiniciar";
+  }
+
+  btn.addEventListener("click", start);
+
+  reset();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
